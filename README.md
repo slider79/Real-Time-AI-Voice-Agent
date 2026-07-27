@@ -10,7 +10,7 @@ Talk to it, and it talks back. The agent records your voice, transcribes it, thi
 ![TTS](https://img.shields.io/badge/text--to--speech-ElevenLabs-000000)
 ![UI](https://img.shields.io/badge/ui-Streamlit-ff4b4b)
 
-**Live app:** _add your Streamlit Cloud URL here after deploying_
+**Live app:** https://real-time-ai-voice-agent-gk4yhsiqeypmipxmxenb8x.streamlit.app
 
 ---
 
