@@ -142,13 +142,58 @@ def test_respond_bad_tool_args():
 
 def test_synthesize_ok():
     print("\nsynthesize returns audio bytes on success")
+    captured = {}
     original = va.requests.post
-    va.requests.post = lambda *a, **k: SimpleNamespace(status_code=200, content=b"ID3-mp3-bytes")
+
+    def fake_post(url, *a, **k):
+        captured["url"] = url
+        return SimpleNamespace(status_code=200, content=b"ID3-mp3-bytes")
+
+    va.requests.post = fake_post
     try:
-        audio = va.synthesize("hello", api_key="fake")
+        audio = va.synthesize("hello", api_key="fake", voice_id="voice123")
         check(audio == b"ID3-mp3-bytes", "returns the MP3 bytes")
+        check(captured["url"].endswith("/voice123"), "uses the selected voice id")
     finally:
         va.requests.post = original
+
+
+def test_synthesize_needs_a_voice():
+    print("\nsynthesize refuses when no voice is available")
+    try:
+        va.synthesize("hello", api_key="fake", voice_id=None)
+        check(False, "should raise without a voice")
+    except va.AgentError as exc:
+        check("Voices: Read" in str(exc), "asks the user to enable Voices: Read")
+
+
+def test_list_voices():
+    print("\nlist_voices parses the account voices, premade first")
+    original = va.requests.get
+
+    def fake_get(url, *a, **k):
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {"voices": [
+                {"voice_id": "lib1", "name": "Community", "category": "cloned"},
+                {"voice_id": "pre1", "name": "Aria", "category": "premade"},
+            ]},
+        )
+
+    va.requests.get = fake_get
+    try:
+        voices = va.list_voices("fake")
+        check(len(voices) == 2, "returns all voices")
+        check(voices[0]["name"] == "Aria", "premade voice is sorted first")
+    finally:
+        va.requests.get = original
+
+    # A permission error (non-200) yields an empty list, not a crash.
+    va.requests.get = lambda *a, **k: SimpleNamespace(status_code=401, json=lambda: {})
+    try:
+        check(va.list_voices("fake") == [], "returns empty list when voices cannot be read")
+    finally:
+        va.requests.get = original
 
 
 def test_synthesize_needs_key():
@@ -174,7 +219,7 @@ def test_synthesize_error_hides_key():
 
     va.requests.post = boom
     try:
-        va.synthesize("hi", api_key="sk_secretelevenkey123")
+        va.synthesize("hi", api_key="sk_secretelevenkey123", voice_id="voice123")
         check(False, "should raise on HTTP error")
     except va.AgentError as exc:
         check("sk_secretelevenkey123" not in str(exc), "the key is redacted from the error")
@@ -194,6 +239,8 @@ if __name__ == "__main__":
         test_respond_uses_calculator,
         test_respond_bad_tool_args,
         test_synthesize_ok,
+        test_synthesize_needs_a_voice,
+        test_list_voices,
         test_synthesize_needs_key,
         test_synthesize_error_hides_key,
     ):

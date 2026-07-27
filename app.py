@@ -88,8 +88,28 @@ with st.sidebar:
             key_input(env_name)
 
     st.divider()
+
+    # Voice selection. Fetched once per session from the account's own voices,
+    # so we never offer a "library" voice the free tier cannot use.
+    voice_id = None
+    if resolve_key("GROQ_API_KEY") and resolve_key("ELEVENLABS_API_KEY"):
+        if "voices" not in st.session_state:
+            st.session_state["voices"] = va.list_voices(resolve_key("ELEVENLABS_API_KEY"))
+        voices = st.session_state["voices"]
+        if voices:
+            names = [v["name"] for v in voices]
+            chosen = st.selectbox("Voice", names, index=0)
+            voice_id = next(v["id"] for v in voices if v["name"] == chosen)
+        else:
+            st.warning(
+                "Could not load voices. Enable 'Voices: Read' on your ElevenLabs "
+                "API key, then reload.",
+                icon="⚠️",
+            )
+
     autoplay = st.toggle("Autoplay replies", value=True, help="Speak the reply as soon as it is ready.")
     if st.button("Clear conversation", use_container_width=True):
+        st.session_state.pop("voices", None)
         st.session_state["turns"] = []
         st.session_state.pop("last_audio_hash", None)
         st.rerun()
@@ -150,7 +170,7 @@ if recording is not None:
                 reply, tools_used = va.respond(llm_history(), client)
 
             with st.spinner("Speaking…"):
-                reply_audio = va.synthesize(reply, eleven_key)
+                reply_audio = va.synthesize(reply, eleven_key, voice_id=voice_id)
 
             st.session_state["turns"].append(
                 {"role": "assistant", "content": reply, "tools": tools_used, "audio": reply_audio}

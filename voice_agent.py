@@ -25,11 +25,15 @@ from tools import TOOL_IMPLS, TOOL_SCHEMAS, ToolError
 ASR_MODEL = os.environ.get("ASR_MODEL", "whisper-large-v3-turbo")
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gpt-oss-120b")
 
-# ElevenLabs. "Rachel" is a stable default voice; flash is their lowest-latency
-# model, which suits a back-and-forth voice agent.
-TTS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "21m00Tcm4TlvDq8ikWAM")
+# ElevenLabs. flash is their lowest-latency model, which suits a back-and-forth
+# voice agent. No voice is hardcoded: many premade IDs are "library voices"
+# that free accounts cannot use via the API (HTTP 402), so the app fetches the
+# voices the account actually has and uses one of those. This fallback is only
+# a last resort if the voices list cannot be read.
+TTS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "")
 TTS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_flash_v2_5")
 ELEVENLABS_ENDPOINT = "https://api.elevenlabs.io/v1/text-to-speech"
+ELEVENLABS_VOICES_ENDPOINT = "https://api.elevenlabs.io/v1/voices"
 
 MAX_TOOL_STEPS = 5
 
@@ -162,14 +166,49 @@ def respond(history: list[dict], groq_client) -> tuple[str, list[str]]:
 # ---------------------------------------------------------------------------
 
 
-def synthesize(text: str, api_key: str, timeout: int = 30) -> bytes:
+def list_voices(api_key: str, timeout: int = 15) -> list[dict]:
+    """Return the voices this account can use, premade ones first.
+
+    Free accounts cannot synthesize with community "library" voices, but the
+    voices returned here are the account's own, so any of them is safe to use.
+    Returns an empty list if the key cannot read voices (needs Voices: Read).
+    """
+    if not api_key:
+        return []
+    try:
+        response = requests.get(
+            ELEVENLABS_VOICES_ENDPOINT, headers={"xi-api-key": api_key}, timeout=timeout
+        )
+        if response.status_code != 200:
+            return []
+        voices = response.json().get("voices", [])
+    except (requests.RequestException, ValueError):
+        return []
+
+    parsed = [
+        {"id": v.get("voice_id"), "name": v.get("name", "Voice"), "category": v.get("category", "")}
+        for v in voices
+        if v.get("voice_id")
+    ]
+    # Premade/default voices are always usable; put them first.
+    parsed.sort(key=lambda v: 0 if v["category"] in ("premade", "default") else 1)
+    return parsed
+
+
+def synthesize(text: str, api_key: str, voice_id: str | None = None, timeout: int = 30) -> bytes:
     """Convert text to spoken audio (MP3 bytes) using ElevenLabs."""
     if not text:
         raise AgentError("There was nothing to say.")
     if not api_key:
         raise AgentError("ELEVENLABS_API_KEY is not set; cannot generate speech.")
 
-    url = f"{ELEVENLABS_ENDPOINT}/{TTS_VOICE_ID}"
+    voice = voice_id or TTS_VOICE_ID
+    if not voice:
+        raise AgentError(
+            "No ElevenLabs voice is available. Enable 'Voices: Read' on your API "
+            "key so the app can load a voice your account can use."
+        )
+    url = f"{ELEVENLABS_ENDPOINT}/{voice}"
     try:
         response = requests.post(
             url,

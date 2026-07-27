@@ -55,6 +55,8 @@ Streamlit is the right host because `st.audio_input` captures microphone audio i
 | `GROQ_API_KEY` | [console.groq.com/keys](https://console.groq.com/keys) (speech-to-text + LLM) |
 | `ELEVENLABS_API_KEY` | [elevenlabs.io](https://elevenlabs.io) → Profile → API key (text-to-speech) |
 
+> **ElevenLabs key permissions:** grant **Text to Speech: Access** and **Voices: Read**, and leave everything else No Access. The app reads your account's voices (so it never offers a community "library" voice, which free accounts cannot use via the API) and lists them in a sidebar picker. Setting a credit cap on the key is recommended.
+
 **2. Install and run:**
 
 ```bash
