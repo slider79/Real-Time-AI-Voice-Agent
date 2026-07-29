@@ -1,4 +1,4 @@
-# Voice AI Agent
+# Vox
 
 **By Shuja Jamal**
 

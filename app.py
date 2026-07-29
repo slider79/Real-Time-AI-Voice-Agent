@@ -19,7 +19,7 @@ from groq import Groq
 
 import voice_agent as va
 
-st.set_page_config(page_title="Voice Agent", page_icon="🎙️", layout="centered")
+st.set_page_config(page_title="Vox", page_icon="🎙️", layout="centered")
 
 # --------------------------------------------------------------------------
 # API keys (durable session storage, not widget keys)
@@ -77,7 +77,7 @@ def key_input(env_name: str) -> None:
 # --------------------------------------------------------------------------
 
 with st.sidebar:
-    st.title("🎙️ Voice Agent")
+    st.title("🎙️ Vox")
     st.caption("Speak, and the agent speaks back. Powered by Groq and ElevenLabs.")
 
     st.subheader("API keys")
